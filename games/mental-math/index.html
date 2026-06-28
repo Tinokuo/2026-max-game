@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>心算闖關 ｜ 2026 max game</title>
+<style>
+  :root{
+    --bg-0:#0f1020; --bg-1:#1a1c3a; --bg-2:#241b4a;
+    --card:#1c1e3d; --card-2:#252750;
+    --ink:#f3f4ff; --ink-dim:#a6a9d8;
+    --accent:#5b8cff; --accent-2:#8b5bff;
+    --good:#34e0a1; --bad:#ff5d73; --gold:#ffd166;
+    --ring:#2c2f5e;
+    --shadow:0 18px 50px -12px rgba(0,0,0,.6);
+    --r:22px;
+    font-size:16px;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{height:100%;margin:0;}
+  body{
+    font-family:"Microsoft JhengHei","PingFang TC","Noto Sans TC",system-ui,sans-serif;
+    color:var(--ink);
+    background:
+      radial-gradient(1200px 700px at 20% -10%, #2b2660 0%, transparent 55%),
+      radial-gradient(900px 600px at 110% 10%, #1e3a6e 0%, transparent 50%),
+      linear-gradient(160deg, var(--bg-0), var(--bg-1) 60%, var(--bg-2));
+    display:flex;align-items:center;justify-content:center;
+    padding:16px;overflow:hidden;
+  }
+  /* floating math glyphs */
+  .bg-math{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:0;}
+  .bg-math span{position:absolute;color:#ffffff;opacity:.04;font-weight:800;
+    font-size:clamp(40px,9vw,120px);animation:floaty linear infinite;}
+  @keyframes floaty{from{transform:translateY(110vh) rotate(0)}to{transform:translateY(-30vh) rotate(360deg)}}
+
+  .app{position:relative;z-index:1;width:min(440px,100%);}
+  .card{
+    background:linear-gradient(180deg,var(--card),#181a35);
+    border:1px solid rgba(255,255,255,.06);
+    border-radius:var(--r);box-shadow:var(--shadow);
+    padding:22px;
+  }
+
+  /* ---------- HUD ---------- */
+  .hud{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px;}
+  .pill{background:var(--card-2);border:1px solid rgba(255,255,255,.06);
+    border-radius:14px;padding:8px 12px;display:flex;flex-direction:column;gap:2px;min-width:0;}
+  .pill .k{font-size:.62rem;letter-spacing:.12em;color:var(--ink-dim);text-transform:uppercase;}
+  .pill .v{font-size:1.1rem;font-weight:800;line-height:1;}
+  .hearts{display:flex;gap:4px;font-size:1.1rem;}
+  .hearts .h{transition:transform .2s, opacity .2s;}
+  .hearts .h.lost{opacity:.22;transform:scale(.8);}
+
+  /* ---------- timer ---------- */
+  .timer{height:8px;background:var(--ring);border-radius:99px;overflow:hidden;margin:4px 0 18px;}
+  .timer > i{display:block;height:100%;width:100%;border-radius:99px;
+    background:linear-gradient(90deg,var(--good),var(--accent));transition:width .1s linear;}
+  .timer.warn > i{background:linear-gradient(90deg,var(--gold),var(--bad));}
+
+  /* ---------- question ---------- */
+  .combo{height:22px;text-align:center;font-weight:800;color:var(--gold);
+    letter-spacing:.04em;opacity:0;transform:translateY(4px);transition:.2s;}
+  .combo.show{opacity:1;transform:none;}
+  .question{font-size:clamp(2.6rem,12vw,3.4rem);font-weight:800;text-align:center;
+    letter-spacing:.02em;margin:6px 0 4px;}
+  .answer{height:64px;margin:8px 0 14px;border-radius:16px;background:#0e1030;
+    border:2px solid var(--ring);display:flex;align-items:center;justify-content:center;
+    font-size:2rem;font-weight:800;color:var(--ink);transition:border-color .15s,background .15s;}
+  .answer.good{border-color:var(--good);background:rgba(52,224,161,.12);}
+  .answer.bad{border-color:var(--bad);background:rgba(255,93,115,.12);animation:shake .3s;}
+  @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+  .answer .ph{color:var(--ink-dim);font-weight:600;font-size:1.1rem;}
+
+  /* ---------- keypad ---------- */
+  .pad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;}
+  .key{appearance:none;border:none;cursor:pointer;font-family:inherit;
+    background:var(--card-2);color:var(--ink);font-size:1.5rem;font-weight:700;
+    padding:16px 0;border-radius:16px;border:1px solid rgba(255,255,255,.06);
+    transition:transform .06s, background .15s;user-select:none;}
+  .key:active{transform:translateY(2px) scale(.98);background:#30336a;}
+  .key.wide{grid-column:span 1;}
+  .key.del{color:var(--bad);}
+  .key.ok{background:linear-gradient(180deg,var(--accent),var(--accent-2));color:#fff;
+    grid-column:span 1;}
+  .key.minus{color:var(--gold);}
+
+  /* ---------- screens ---------- */
+  .screen{display:none;}
+  .screen.active{display:block;animation:fade .25s ease;}
+  @keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+  .title{font-size:2rem;font-weight:900;text-align:center;letter-spacing:.04em;margin:6px 0 2px;
+    background:linear-gradient(90deg,var(--gold),#ffe6a0);-webkit-background-clip:text;background-clip:text;color:transparent;}
+  .subtitle{text-align:center;color:var(--ink-dim);margin:0 0 18px;font-size:.92rem;}
+  .lead{text-align:center;font-size:1.3rem;font-weight:800;margin:2px 0 2px;}
+  .desc{text-align:center;color:var(--ink-dim);font-size:.9rem;line-height:1.7;margin:0 0 16px;}
+
+  .btn{appearance:none;border:none;cursor:pointer;font-family:inherit;width:100%;
+    padding:16px;border-radius:16px;font-size:1.15rem;font-weight:800;color:#fff;
+    background:linear-gradient(180deg,var(--accent),var(--accent-2));
+    box-shadow:0 10px 24px -8px rgba(91,140,255,.7);transition:transform .07s;}
+  .btn:active{transform:translateY(2px);}
+  .btn.ghost{background:var(--card-2);color:var(--ink);box-shadow:none;border:1px solid rgba(255,255,255,.08);margin-top:10px;}
+
+  .diff{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 16px;}
+  .diff button{appearance:none;cursor:pointer;font-family:inherit;font-weight:700;
+    background:var(--card-2);color:var(--ink-dim);border:1px solid rgba(255,255,255,.06);
+    border-radius:14px;padding:12px 0;font-size:.95rem;transition:.15s;}
+  .diff button.on{color:#fff;border-color:var(--accent);background:rgba(91,140,255,.18);}
+
+  .stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0 18px;}
+  .stat{background:var(--card-2);border-radius:14px;padding:14px;text-align:center;border:1px solid rgba(255,255,255,.06);}
+  .stat .k{font-size:.7rem;color:var(--ink-dim);letter-spacing:.1em;}
+  .stat .v{font-size:1.6rem;font-weight:900;margin-top:4px;}
+  .stat .v.gold{color:var(--gold);}
+  .new-best{color:var(--gold);text-align:center;font-weight:800;margin:-6px 0 8px;display:none;}
+  .new-best.show{display:block;animation:pop .4s;}
+  @keyframes pop{0%{transform:scale(.6);opacity:0}60%{transform:scale(1.1)}100%{transform:scale(1);opacity:1}}
+
+  .hint{text-align:center;color:var(--ink-dim);font-size:.78rem;margin-top:12px;}
+  .toast{position:fixed;left:50%;top:14%;transform:translateX(-50%) scale(.8);
+    background:rgba(0,0,0,.8);color:#fff;padding:10px 18px;border-radius:99px;font-weight:800;
+    opacity:0;pointer-events:none;transition:.2s;z-index:5;font-size:1.1rem;}
+  .toast.show{opacity:1;transform:translateX(-50%) scale(1);}
+</style>
+</head>
+<body>
+<div class="bg-math" id="bgMath"></div>
+<div class="toast" id="toast"></div>
+
+<div class="app">
+  <div class="card">
+
+    <!-- ============ START SCREEN ============ -->
+    <section class="screen active" id="screenStart">
+      <div class="title">🧮 心算闖關</div>
+      <p class="subtitle">在時間內算出答案，一路闖關！</p>
+      <p class="desc">難度會隨關卡越來越高 —— 從加減到乘除，數字越來越大、時間越來越短。<br>連續答對有 <b style="color:var(--gold)">連擊加成</b>，答錯或超時會 <b style="color:var(--bad)">扣一顆心</b>，三顆心用完就結束。</p>
+
+      <div class="diff" id="diffPick">
+        <button data-diff="easy">輕鬆</button>
+        <button data-diff="normal" class="on">普通</button>
+        <button data-diff="hard">挑戰</button>
+      </div>
+
+      <button class="btn" id="btnStart">開始闖關</button>
+      <p class="hint">桌機可直接用鍵盤輸入數字、Enter 送出、Backspace 刪除</p>
+    </section>
+
+    <!-- ============ GAME SCREEN ============ -->
+    <section class="screen" id="screenGame">
+      <div class="hud">
+        <div class="pill"><span class="k">關卡</span><span class="v" id="hudLevel">1</span></div>
+        <div class="pill"><span class="k">分數</span><span class="v" id="hudScore">0</span></div>
+        <div class="hearts" id="hudHearts"></div>
+      </div>
+      <div class="timer" id="timerBar"><i></i></div>
+      <div class="combo" id="combo"></div>
+      <div class="question" id="question">… + … ?</div>
+      <div class="answer" id="answer"><span class="ph">輸入答案</span></div>
+
+      <div class="pad" id="pad">
+        <button class="key" data-k="1">1</button>
+        <button class="key" data-k="2">2</button>
+        <button class="key" data-k="3">3</button>
+        <button class="key" data-k="4">4</button>
+        <button class="key" data-k="5">5</button>
+        <button class="key" data-k="6">6</button>
+        <button class="key" data-k="7">7</button>
+        <button class="key" data-k="8">8</button>
+        <button class="key" data-k="9">9</button>
+        <button class="key minus" data-k="-">±</button>
+        <button class="key" data-k="0">0</button>
+        <button class="key del" data-k="del">⌫</button>
+        <button class="key ok" data-k="ok" style="grid-column:1 / -1">送出 ✓</button>
+      </div>
+    </section>
+
+    <!-- ============ OVER SCREEN ============ -->
+    <section class="screen" id="screenOver">
+      <div class="title" style="font-size:1.6rem">闖關結束</div>
+      <p class="new-best" id="newBest">🏆 新紀錄！</p>
+      <p class="lead" id="overLead">辛苦了！</p>
+      <div class="stats">
+        <div class="stat"><div class="k">總分</div><div class="v gold" id="overScore">0</div></div>
+        <div class="stat"><div class="k">抵達關卡</div><div class="v" id="overLevel">1</div></div>
+        <div class="stat"><div class="k">答對題數</div><div class="v" id="overCorrect">0</div></div>
+        <div class="stat"><div class="k">最高連擊</div><div class="v" id="overCombo">0</div></div>
+      </div>
+      <p class="desc" style="margin-bottom:14px">歷史最佳：<b style="color:var(--gold)" id="bestScore">0</b> 分</p>
+      <button class="btn" id="btnRetry">再玩一次</button>
+      <button class="btn ghost" id="btnHome">回首頁</button>
+    </section>
+
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  const $ = s => document.querySelector(s);
+
+  // ---------- floating background ----------
+  (function(){
+    const wrap = $("#bgMath"); const sym = ["+","−","×","÷","=","√","%","π","∑","7","3","9"];
+    for(let i=0;i<14;i++){
+      const s=document.createElement("span");
+      s.textContent = sym[Math.floor(Math.random()*sym.length)];
+      s.style.left = Math.random()*100+"%";
+      s.style.animationDuration = (12+Math.random()*16)+"s";
+      s.style.animationDelay = (-Math.random()*20)+"s";
+      wrap.appendChild(s);
+    }
+  })();
+
+  // ---------- state ----------
+  const DIFF = {
+    easy:   { startTime:11, minTime:6, label:"輕鬆" },
+    normal: { startTime:9,  minTime:4.5, label:"普通" },
+    hard:   { startTime:7,  minTime:3.5, label:"挑戰" },
+  };
+  let diff = "normal";
+  const QPL = 5; // questions per level
+  let level, score, hearts, combo, maxCombo, correctCount, qInLevel;
+  let answer = "", current = null;
+  let tEnd = 0, tTotal = 0, raf = 0, locked = false;
+
+  // ---------- question generator ----------
+  const rnd = (a,b)=> a + Math.floor(Math.random()*(b-a+1));
+  function makeQuestion(lv){
+    // difficulty scales with level
+    const ops = ["+","-"];
+    if(lv>=3) ops.push("×");
+    if(lv>=5) ops.push("÷");
+    const op = ops[Math.floor(Math.random()*ops.length)];
+    let a,b,ans,text;
+    const add = Math.min(10 + lv*6, 99);      // range for +/-
+    const mul = Math.min(5 + lv, 12);          // table size for ×÷
+    if(op==="+"){ a=rnd(2,add); b=rnd(2,add); ans=a+b; text=`${a} + ${b}`; }
+    else if(op==="-"){ a=rnd(2,add); b=rnd(1,a); ans=a-b; text=`${a} − ${b}`; }
+    else if(op==="×"){ a=rnd(2,mul); b=rnd(2,mul); ans=a*b; text=`${a} × ${b}`; }
+    else { b=rnd(2,mul); ans=rnd(2,mul); a=b*ans; text=`${a} ÷ ${b}`; }
+    return { text, ans };
+  }
+
+  // ---------- rendering helpers ----------
+  function renderHearts(){
+    const wrap = $("#hudHearts"); wrap.innerHTML="";
+    for(let i=0;i<3;i++){
+      const h=document.createElement("span");
+      h.className="h"+(i>=hearts?" lost":""); h.textContent="❤️";
+      wrap.appendChild(h);
+    }
+  }
+  function setAnswerDisplay(){
+    const el=$("#answer"); el.classList.remove("good","bad");
+    if(answer===""||answer==="-"){ el.innerHTML='<span class="ph">'+(answer==="-"?"−":"輸入答案")+'</span>'; }
+    else el.textContent = answer.replace("-","−");
+  }
+  function showCombo(){
+    const el=$("#combo");
+    if(combo>=2){ el.textContent="🔥 "+combo+" 連擊  ×"+comboMult(); el.classList.add("show"); }
+    else el.classList.remove("show");
+  }
+  function toast(msg){
+    const t=$("#toast"); t.textContent=msg; t.classList.add("show");
+    clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove("show"),900);
+  }
+  const comboMult = ()=> Math.min(1+Math.floor(combo/3),5);
+
+  // ---------- flow ----------
+  function show(id){ document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active")); $(id).classList.add("active"); }
+
+  function startGame(){
+    level=1; score=0; hearts=3; combo=0; maxCombo=0; correctCount=0; qInLevel=0;
+    renderHearts(); $("#hudLevel").textContent=1; $("#hudScore").textContent=0;
+    show("#screenGame"); nextQuestion();
+  }
+
+  function levelTime(lv){
+    const d=DIFF[diff];
+    return Math.max(d.minTime, d.startTime - (lv-1)*0.4);
+  }
+
+  function nextQuestion(){
+    locked=false; answer=""; setAnswerDisplay();
+    current = makeQuestion(level);
+    $("#question").textContent = current.text + " = ?";
+    showCombo();
+    // timer
+    tTotal = levelTime(level)*1000;
+    tEnd = performance.now()+tTotal;
+    $("#timerBar").classList.remove("warn");
+    cancelAnimationFrame(raf); tick();
+  }
+
+  function tick(){
+    const left = tEnd - performance.now();
+    const frac = Math.max(0, left/tTotal);
+    $("#timerBar").firstElementChild.style.width = (frac*100)+"%";
+    $("#timerBar").classList.toggle("warn", frac<0.33);
+    if(left<=0){ timeout(); return; }
+    raf = requestAnimationFrame(tick);
+  }
+
+  function timeout(){
+    if(locked) return; locked=true; cancelAnimationFrame(raf);
+    loseHeart("⏰ 超時！答案是 "+current.ans);
+  }
+
+  function submit(){
+    if(locked||answer===""||answer==="-") return;
+    locked=true; cancelAnimationFrame(raf);
+    const val = parseInt(answer,10);
+    if(val===current.ans){ correct(); }
+    else { $("#answer").classList.add("bad"); loseHeart("✗ 正解 "+current.ans); }
+  }
+
+  function correct(){
+    combo++; maxCombo=Math.max(maxCombo,combo); correctCount++;
+    const timeBonus = Math.round((Math.max(0,tEnd-performance.now())/tTotal)*50);
+    const gained = (100 + timeBonus) * comboMult();
+    score += gained;
+    $("#hudScore").textContent = score.toLocaleString();
+    $("#answer").classList.add("good");
+    toast("+"+gained);
+    qInLevel++;
+    if(qInLevel>=QPL){
+      qInLevel=0; level++;
+      $("#hudLevel").textContent=level;
+      setTimeout(()=>{ toast("🎉 第 "+level+" 關！"); setTimeout(nextQuestion,650); },350);
+    } else {
+      setTimeout(nextQuestion,420);
+    }
+  }
+
+  function loseHeart(msg){
+    combo=0; hearts--; renderHearts(); showCombo();
+    $("#answer").classList.add("bad"); toast(msg);
+    if(hearts<=0){ setTimeout(gameOver,800); }
+    else { setTimeout(nextQuestion,950); }
+  }
+
+  function gameOver(){
+    cancelAnimationFrame(raf);
+    const best = +(localStorage.getItem("mm_best")||0);
+    const isBest = score>best;
+    if(isBest) localStorage.setItem("mm_best", score);
+    $("#overScore").textContent=score.toLocaleString();
+    $("#overLevel").textContent=level;
+    $("#overCorrect").textContent=correctCount;
+    $("#overCombo").textContent=maxCombo;
+    $("#bestScore").textContent=Math.max(best,score).toLocaleString();
+    $("#newBest").classList.toggle("show", isBest);
+    $("#overLead").textContent = level>=8?"心算高手！👑" : level>=4?"表現不錯！💪" : "再接再厲！🌱";
+    show("#screenOver");
+  }
+
+  // ---------- input ----------
+  function press(k){
+    if(locked && k!=="ok") return;
+    if(k==="del"){ answer=answer.slice(0,-1); }
+    else if(k==="-"){ answer = answer.startsWith("-")?answer.slice(1):"-"+answer; }
+    else if(k==="ok"){ submit(); return; }
+    else { if(answer.replace("-","").length>=6) return; answer+=k; }
+    setAnswerDisplay();
+  }
+
+  $("#pad").addEventListener("click", e=>{
+    const b=e.target.closest(".key"); if(!b) return; press(b.dataset.k);
+  });
+  document.addEventListener("keydown", e=>{
+    if(!$("#screenGame").classList.contains("active")) return;
+    if(e.key>="0"&&e.key<="9") press(e.key);
+    else if(e.key==="Enter") press("ok");
+    else if(e.key==="Backspace"){ e.preventDefault(); press("del"); }
+    else if(e.key==="-") press("-");
+  });
+
+  // diff picker
+  $("#diffPick").addEventListener("click", e=>{
+    const b=e.target.closest("button"); if(!b) return;
+    diff=b.dataset.diff;
+    document.querySelectorAll("#diffPick button").forEach(x=>x.classList.toggle("on",x===b));
+  });
+
+  $("#btnStart").addEventListener("click", startGame);
+  $("#btnRetry").addEventListener("click", startGame);
+  $("#btnHome").addEventListener("click", ()=>show("#screenStart"));
+
+  // show best on home? keep simple
+})();
+</script>
+</body>
+</html>
