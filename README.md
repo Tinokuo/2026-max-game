@@ -8,6 +8,7 @@
 | 遊戲 | 數學主題 | 路徑 | 狀態 |
 | --- | --- | --- | --- |
 | 🧮 心算闖關 | 四則運算心算 | [`games/mental-math/`](games/mental-math/) | ✅ 可玩 |
+| 🃏 數字記憶翻牌 | 記憶 + 心算配對 | [`games/memory-match/`](games/memory-match/) | ✅ 可玩 |
 
 ## 📁 結構
 

@@ -6,6 +6,12 @@
       "runtimeExecutable": "python",
       "runtimeArgs": ["-m", "http.server", "8123", "--directory", "games/mental-math"],
       "port": 8123
+    },
+    {
+      "name": "memory-match",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["-m", "http.server", "8124", "--directory", "games/memory-match"],
+      "port": 8124
     }
   ]
 }
