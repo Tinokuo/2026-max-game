@@ -105,6 +105,33 @@
   .stat .v.gold{color:var(--gold);}
   .new-best{color:var(--gold);text-align:center;font-weight:800;margin:8px 0 0;display:none;}
   .new-best.show{display:block;animation:pop .4s;}
+
+  /* ---------- leaderboard ---------- */
+  .lb-block{margin:14px 0;text-align:left;}
+  .lb-form{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;}
+  .lb-form input{flex:1;min-width:0;background:#0e1030;border:2px solid var(--ring);
+    border-radius:12px;color:var(--ink);font-family:inherit;font-size:.95rem;
+    padding:11px 12px;outline:none;transition:border-color .15s;}
+  .lb-form input:focus{border-color:var(--accent);}
+  .lb-form input::placeholder{color:var(--ink-dim);}
+  .lb-form #lbSeat{flex:0 0 96px;}
+  .lb-form .btn{flex:1 0 100%;padding:13px;font-size:1rem;}
+  .lb-msg{text-align:center;font-size:.85rem;min-height:18px;margin:2px 0 8px;color:var(--ink-dim);}
+  .lb-msg.good{color:var(--good);}.lb-msg.bad{color:var(--bad);}
+  .lb-head{display:flex;align-items:center;gap:8px;font-weight:800;font-size:.85rem;
+    color:var(--ink-dim);letter-spacing:.06em;margin:4px 2px 8px;}
+  .lb-live{display:inline-flex;align-items:center;gap:5px;margin-left:auto;color:var(--bad);
+    font-size:.72rem;font-weight:800;}
+  .lb-live i{width:7px;height:7px;border-radius:50%;background:var(--bad);animation:blink 1s infinite;}
+  @keyframes blink{0%,100%{opacity:1}50%{opacity:.2}}
+  .lb-list{list-style:none;margin:0;padding:0;max-height:230px;overflow:auto;}
+  .lb-list li{display:flex;align-items:center;gap:10px;padding:9px 11px;border-radius:12px;
+    margin-bottom:6px;background:var(--card-2);font-size:.92rem;}
+  .lb-rank{min-width:26px;text-align:center;font-weight:900;color:var(--ink-dim);}
+  .lb-rank.r1{color:#ffd700;}.lb-rank.r2{color:#c0c0c0;}.lb-rank.r3{color:#cd7f32;}
+  .lb-name{flex:1;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .lb-sc{font-weight:900;color:var(--gold);}
+  .lb-empty{color:var(--ink-dim);text-align:center;padding:18px 0;font-size:.85rem;}
 </style>
 </head>
 <body>
@@ -161,6 +188,19 @@
         <div class="stat"><div class="k">時間</div><div class="v" id="winTime">0:00</div></div>
         <div class="stat"><div class="k">此模式最佳</div><div class="v" id="winBest">0</div></div>
       </div>
+
+      <!-- 排行榜 -->
+      <div class="lb-block" id="lbBlock">
+        <div class="lb-form" id="lbForm">
+          <input id="lbName" maxlength="10" placeholder="你的姓名 / 暱稱" />
+          <input id="lbSeat" maxlength="5" placeholder="座號" />
+          <button class="btn" id="btnSubmitScore">🏆 上傳排行榜</button>
+        </div>
+        <p class="lb-msg" id="lbMsg"></p>
+        <div class="lb-head" id="lbHead">🏆 即時排行榜<span class="lb-live"><i></i>LIVE</span></div>
+        <ol class="lb-list" id="lbList"><li class="lb-empty">載入中…</li></ol>
+      </div>
+
       <button class="btn" id="btnAgain">再玩一次</button>
       <button class="btn ghost" id="btnHome">回首頁</button>
     </section>
@@ -168,6 +208,9 @@
   </div>
 </div>
 
+<!-- Supabase + 共用排行榜模組 -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../../shared/leaderboard.js"></script>
 <script>
 (function(){
   "use strict";
@@ -307,8 +350,81 @@
     $("#newBest").classList.toggle("show",isBest);
     const perfect=moves===pairs;
     $("#winLead").textContent = perfect?"完美！零失誤通關 👑" : score>=pairs*900?"記憶力超強！🧠" : "完成囉，再挑戰更快！💪";
+    lastResult = { score, mode, pairs, moves, secs };
+    prepLeaderboard();
     show("#screenWin");
   }
+
+  // ---------- leaderboard ----------
+  const GAME_ID = "memory-match";
+  let lastResult = null, submitted = false;
+  const hasLB = ()=> typeof Leaderboard !== "undefined";
+  const esc = s => String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  const modeName = m => m==="equation" ? "算式" : "數字";
+
+  function setMsg(text, cls){
+    const el=$("#lbMsg"); el.textContent=text||""; el.className="lb-msg"+(cls?" "+cls:"");
+  }
+
+  function prepLeaderboard(){
+    submitted=false;
+    $("#lbForm").style.display="";
+    $("#btnSubmitScore").disabled=false;
+    $("#lbName").value = localStorage.getItem("nm_name")||"";
+    $("#lbSeat").value = localStorage.getItem("nm_seat")||"";
+    $("#lbHead").firstChild.textContent = `🏆 即時排行榜（${modeName(mode)}・${pairs} 對）`;
+    setMsg("");
+    if(!hasLB()) setMsg("（離線模式：未連到排行榜）","bad");
+    renderLeaderboard();
+  }
+
+  async function renderLeaderboard(){
+    const list=$("#lbList");
+    if(!hasLB()){ list.innerHTML='<li class="lb-empty">未連線</li>'; return; }
+    try{
+      const rows = await Leaderboard.top(GAME_ID, 30);
+      // 只比同模式同對數，分數才公平
+      const same = rows.filter(r => r.detail && r.detail.mode===mode && r.detail.pairs===pairs).slice(0,10);
+      if(!same.length){ list.innerHTML='<li class="lb-empty">這個難度還沒有人上傳，當第一個吧！</li>'; return; }
+      const medals=["🥇","🥈","🥉"];
+      list.innerHTML = same.map((r,i)=>{
+        const rank=i+1;
+        const rk = rank<=3 ? `<span class="lb-rank r${rank}">${medals[i]}</span>`
+                           : `<span class="lb-rank">${rank}</span>`;
+        const seat = r.seat ? ` · ${esc(r.seat)}` : "";
+        return `<li>${rk}<span class="lb-name">${esc(r.name)}${seat}</span>`
+             + `<span class="lb-sc">${Number(r.score).toLocaleString()}</span></li>`;
+      }).join("");
+    }catch(err){
+      list.innerHTML='<li class="lb-empty">排行榜載入失敗</li>'; console.error(err);
+    }
+  }
+
+  async function submitScore(){
+    if(submitted || !lastResult) return;
+    const name=$("#lbName").value.trim();
+    if(!name){ setMsg("請先填姓名 / 暱稱","bad"); $("#lbName").focus(); return; }
+    if(!hasLB()){ setMsg("目前離線，無法上傳","bad"); return; }
+    const seat=$("#lbSeat").value.trim();
+    $("#btnSubmitScore").disabled=true; setMsg("上傳中…");
+    try{
+      await Leaderboard.submit(GAME_ID, {
+        name, seat,
+        score: lastResult.score,
+        detail: { mode:lastResult.mode, pairs:lastResult.pairs, moves:lastResult.moves, secs:lastResult.secs }
+      });
+      submitted=true;
+      localStorage.setItem("nm_name", name);
+      if(seat) localStorage.setItem("nm_seat", seat); else localStorage.removeItem("nm_seat");
+      $("#lbForm").style.display="none";
+      setMsg("✓ 已上傳到排行榜！","good");
+      renderLeaderboard();
+    }catch(err){
+      $("#btnSubmitScore").disabled=false;
+      setMsg("上傳失敗，請再試一次","bad"); console.error(err);
+    }
+  }
+  $("#btnSubmitScore").addEventListener("click", submitScore);
 
   $("#btnStart").addEventListener("click",startGame);
   $("#btnAgain").addEventListener("click",startGame);
