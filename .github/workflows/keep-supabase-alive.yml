@@ -1,0 +1,32 @@
+name: keep-supabase-alive
+
+# 每天對 Supabase 打一次「真實的資料庫查詢」，避免免費專案因「7 天低活動」被自動暫停。
+#
+# 為什麼直接把 key 寫在這裡是安全的：
+#   - 這把是 publishable（anon）key（sb_publishable_...），本來就設計成可公開放在前端。
+#   - 它已經公開寫在 shared/leaderboard.js，所以放這裡不是新的外洩。
+#   - game_scores 已開 RLS：anon 只准「公開讀 / 公開新增」，不能改 / 刪。
+#   - ⚠️ 絕不可換成 service_role key（那把有完整權限，不能放進 repo）。
+#
+# 想改時間：下方 cron 是 UTC，台灣時間 = UTC + 8。
+
+on:
+  schedule:
+    - cron: '23 2 * * *'   # 每天 02:23 UTC ≈ 台灣 10:23（避開整點，GitHub 整點排程常延遲）
+  workflow_dispatch: {}     # 也可到 Actions 頁面手動按 "Run workflow" 立即測試
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping game_scores（讀一筆，產生資料庫活動）
+        run: |
+          code=$(curl -sS -o /dev/null -w '%{http_code}' \
+            "https://vzyymzxfkwamprytmnic.supabase.co/rest/v1/game_scores?select=id&limit=1" \
+            -H "apikey: sb_publishable_br4kFsHV1K8HhtKDnBM_rw_jVKuYoUu")
+          echo "Supabase REST 回應：HTTP $code"
+          if [ "$code" != "200" ]; then
+            echo "::error::保活 ping 失敗，預期 HTTP 200，實際 $code"
+            exit 1
+          fi
+          echo "✅ 保活成功，本週不會因閒置被暫停。"
